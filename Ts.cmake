@@ -2,27 +2,44 @@
 
 MACRO(FIND_LRELEASE)
   IF(NOT LRELEASE_EXECUTABLE AND NOT LRELEASE_NOT_FOUND)
-    SET(QT_EXE "$ENV{QTDIR}/bin")
-    MESSAGE(STATUS "Looking up lrelease (${QT_EXE})")
-    FIND_PROGRAM(LRELEASE_EXECUTABLE lrelease
-        PATHS ${QT_EXE}
-        /usr/lib/${QT_EXTENSION}/bin
-        /usr/bin
-        NO_DEFAULT_PATH
-    )
-
-    IF(LRELEASE_EXECUTABLE) # search again under the name lrelease-qt4
-      MESSAGE(STATUS "Found as (${LRELEASE_EXECUTABLE})")
-    ELSE()
-      FIND_PROGRAM(LRELEASE_EXECUTABLE lrelease-${QT_EXTENSION}
-        PATHS ${QT_EXE} /usr/bin/
-        NO_DEFAULT_PATH
-      )
-      IF(NOT LRELEASE_EXECUTABLE) # search again under the name lrelease-qt4
-        MESSAGE(FATAL_ERROR "lrelease executable not found - ts files can't be processed")
-        SET(LRELEASE_NOT_FOUND "1")     # to avoid double checking in one cmake run
-      ENDIF() # search again under the name lrelease-qt4
+    
+    # 1. Try to find via modern CMake Config mode (Works best with vcpkg)
+    IF(QT6_FOUND)
+        FIND_PACKAGE(Qt6 COMPONENTS LinguistTools QUIET)
+        IF(TARGET Qt6::lrelease)
+            GET_TARGET_PROPERTY(LRELEASE_EXECUTABLE Qt6::lrelease IMPORTED_LOCATION)
+        ENDIF()
+    ELSEIF(QT5_FOUND)
+        FIND_PACKAGE(Qt5 COMPONENTS LinguistTools QUIET)
+        IF(TARGET Qt5::lrelease)
+            GET_TARGET_PROPERTY(LRELEASE_EXECUTABLE Qt5::lrelease IMPORTED_LOCATION)
+        ENDIF()
     ENDIF()
+
+    # 2. Fallback to manual search if not found via package
+    IF(NOT LRELEASE_EXECUTABLE)
+      SET(QT_EXE "$ENV{QTDIR}/bin")
+      MESSAGE(STATUS "Looking up lrelease (${QT_EXE})")
+      FIND_PROGRAM(LRELEASE_EXECUTABLE lrelease
+          PATHS ${QT_EXE}
+          /usr/lib/${QT_EXTENSION}/bin
+          /usr/bin
+      )
+
+      IF(LRELEASE_EXECUTABLE) # search again under the name lrelease-qt4
+        MESSAGE(STATUS "Found as (${LRELEASE_EXECUTABLE})")
+      ELSE()
+        # Try with the extension (and lowercase version for Linux distros)
+        STRING(TOLOWER "${QT_EXTENSION}" QT_EXT_LOWER)
+        FIND_PROGRAM(LRELEASE_EXECUTABLE NAMES lrelease-${QT_EXTENSION} lrelease-${QT_EXT_LOWER}
+          PATHS ${QT_EXE} /usr/bin/
+        )
+        IF(NOT LRELEASE_EXECUTABLE) # search again under the name lrelease-qt4
+          MESSAGE(FATAL_ERROR "lrelease executable not found - ts files can't be processed")
+          SET(LRELEASE_NOT_FOUND "1")     # to avoid double checking in one cmake run
+        ENDIF() # search again under the name lrelease-qt4
+      ENDIF()
+    ENDIF() # End manual fallback
     IF(LRELEASE_EXECUTABLE)
       MESSAGE(STATUS "lrelease found as ${LRELEASE_EXECUTABLE}")
     ENDIF()
